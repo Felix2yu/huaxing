@@ -1,0 +1,73 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 构建与打包
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Use the newest installed Xcode
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode*.app' -print | sort -V | tail -1)
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+          swift --version
+
+      - name: Cache SwiftPM dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            .build/checkouts
+            .build/repositories
+            .build/artifacts
+            App/.build/checkouts
+            App/.build/repositories
+            App/.build/artifacts
+            ~/.swiftpm
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'App/Package.resolved') }}
+          restore-keys: swiftpm-${{ runner.os }}-
+
+      # Makefile 的 TESTPLUGIN 指向 CommandLineTools 的宏插件路径；
+      # CI 用 Xcode 工具链时自带 TestingMacros，直接 swift test 即可。
+      - name: Build and test
+        run: |
+          swift build --disable-sandbox -Xswiftc -disable-sandbox
+          swift test --disable-sandbox -Xswiftc -disable-sandbox
+
+      - name: Build app bundle
+        run: ./build-app.sh
+
+      - name: Verify and package
+        run: |
+          APP=".build/release/化形.app"
+          test -d "$APP" || { echo "找不到 化形.app 产物" >&2; exit 1; }
+          test -x "$APP/Contents/MacOS/huaxing" || { echo "缺少 GUI 可执行文件" >&2; exit 1; }
+          test -x "$APP/Contents/MacOS/huaxingctl" || { echo "缺少 CLI 可执行文件" >&2; exit 1; }
+          codesign --verify --deep --strict "$APP"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$APP" \
+            ".build/release/化形-${GITHUB_SHA::7}.zip"
+
+      - name: Upload app
+        uses: actions/upload-artifact@v7
+        with:
+          name: huaxing-app-${{ github.sha }}
+          path: .build/release/*.zip
+          if-no-files-found: error
+          retention-days: 14
