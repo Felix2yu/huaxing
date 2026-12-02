@@ -43,6 +43,12 @@ jobs:
           key: swiftpm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'App/Package.resolved') }}
           restore-keys: swiftpm-${{ runner.os }}-
 
+      # ToolchainTests 会断言本机能解析 ffmpeg 与 cjxl；托管 runner 默认没有。
+      - name: Install media toolchain
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: brew install --quiet ffmpeg jpeg-xl
+
       # Makefile 的 TESTPLUGIN 指向 CommandLineTools 的宏插件路径；
       # CI 用 Xcode 工具链时自带 TestingMacros，直接 swift test 即可。
       - name: Build and test
