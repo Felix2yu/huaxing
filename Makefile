@@ -5,7 +5,7 @@ SANDBOX   := --disable-sandbox -Xswiftc -disable-sandbox
 TESTPLUGIN := -Xswiftc -load-plugin-library -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib
 OBSPLUGIN := -load-plugin-library /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/libObservationMacros.dylib
 
-.PHONY: build test release-test perf check-model check-ui app doctor clean
+.PHONY: help build dev test release-test perf check-model check-ui app doctor lint lint-strict fmt clean
 
 build:
 	swift build $(SANDBOX)
@@ -38,6 +38,17 @@ check-ui:
 
 app:
 	./build-app.sh
+
+dev: app
+	open ".build/release/化形.app"
+
+lint: build
+
+lint-strict: lint
+	xcrun swift-format lint -r --strict Sources Tests App/Sources
+
+fmt:
+	xcrun swift-format format -i -r Sources Tests App/Sources
 
 doctor:
 	swift run $(SANDBOX) huaxingctl doctor
